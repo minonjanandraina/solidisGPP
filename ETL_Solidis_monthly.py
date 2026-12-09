@@ -665,7 +665,7 @@ def upload_declaration_files(date_from, date_to):
     sql_emg = """
     -- Une ligne par prêt et par date : un prêt peut avoir plusieurs ClientSituation
     -- (un par appel de garantie), une jointure directe dupliquait les lignes EMG.
-    SELECT mr.[IDCREDIT], mr.[loLoanID], mr.[CIN], mr.[Encours], mr.[DaysInArrears], mr.[reportDate],
+    SELECT mr.id, mr.[IDCREDIT], mr.[loLoanID], mr.[CIN], mr.[Encours], mr.[DaysInArrears], mr.[reportDate],
         CASE WHEN EXISTS (
             SELECT 1
             FROM [solidis].[dbo].[garantie_clientsituation] cs
@@ -689,7 +689,7 @@ def upload_declaration_files(date_from, date_to):
 
     fn_emg = generate_filename("PAMF_DIG EMG - monthly", date_to, "")
     fn_f2 = generate_filename("PAMF_DIG F2 - monthly", date_to, "")
-
+    df_emg.to_excel(fn_emg, index=False, engine="openpyxl")
     if not df_emg.empty:
         df_emg.to_excel(fn_emg, index=False, engine="openpyxl")
         upload_df_to_sftp(
