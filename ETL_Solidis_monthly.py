@@ -451,7 +451,7 @@ def delete_Solidis_f2_declared_v2(date_from):
     engine = getEngine()
     try:
         with engine.connect() as connection:
-            delete_query = """DELETE FROM [solidis].[dbo].[Solidis_f2_declared_v2]  WHERE DATE_DECLARATION BETWEEN >='{}' """.format(
+            delete_query = """DELETE FROM [solidis].[dbo].[Solidis_f2_declared_v2]  WHERE DATE_DECLARATION >='{}' """.format(
                 date_from
             )
             connection.execute(text(delete_query))
