@@ -542,13 +542,7 @@ def get_encours_reference(date_from):
         FROM [solidis].[dbo].[Solidis_loan_update_monthly_reports]
         WHERE reportDate < '{date_from}'
     )
-    -- exclut les prêts déjà remboursés par SOLIDIS (appel de garantie au statut 'rembourse')
-    AND NOT EXISTS (
-        SELECT 1
-        FROM [solidis].[dbo].[garantie_clientsituation] cs
-        JOIN [solidis].[dbo].[garantie_processeappeldegarantie] p ON p.id = cs.process_id
-        WHERE p.statut = 'rembourse' AND cs.lo_loan_id = r.loLoanID
-    )
+
     """.format(date_from=date_from)
     df = pd.read_sql(sql, engine)
     value = df.iloc[0]["encours"]
@@ -632,9 +626,12 @@ def upload_declaration_files(date_from, date_to):
     engine = getEngine()
 
     sql_emg = """
-    SELECT [IDCREDIT], [loLoanID], [CIN], [Encours], [DaysInArrears], [reportDate]
-    FROM [solidis].[dbo].[Solidis_loan_update_monthly_reports]
-    WHERE [reportDate] BETWEEN '{}' AND '{}'
+    SELECT mr.[IDCREDIT], mr.[loLoanID], mr.[CIN], mr.[Encours], mr.[DaysInArrears], mr.[reportDate], ISNULL(p.statut, '-') as StatutAppel
+    FROM [solidis].[dbo].[Solidis_loan_update_monthly_reports] mr 
+	left join  [solidis].[dbo].[garantie_clientsituation] cs on cs.lo_loan_id = mr.loLoanID
+	left JOIN [solidis].[dbo].[garantie_processeappeldegarantie] p ON p.id = cs.process_id and  p.statut = 'rembourse' 
+
+    WHERE  [reportDate] BETWEEN  '{}' AND '{}'
     ORDER BY [reportDate], [loLoanID]
     """.format(date_from, date_to)
     df_emg = pd.read_sql(sql_emg, engine)
