@@ -565,6 +565,24 @@ def get_encours_reference(date_from):
     return float(value) if value is not None else None
 
 
+def get_f2_bloque_veille(date_from):
+    """
+    État F2 (bloqué ou non) du process de déclaration de la veille de date_from, ou None
+    s'il n'existe pas. Sert d'état de départ à l'hystérésis : plus fiable que
+    Solidis_declaration_config.f2_bloque, qui peut avoir été modifié entre deux runs.
+    """
+    veille = (pd.to_datetime(date_from) - timedelta(days=1)).date().isoformat()
+    engine = getEngine()
+    df = pd.read_sql(
+        "SELECT TOP 1 f2_bloque FROM [solidis].[dbo].[Solidis_declaration_process] "
+        "WHERE [date] = '{}' ORDER BY id DESC".format(veille),
+        engine,
+    )
+    if df.empty or pd.isna(df.iloc[0]["f2_bloque"]):
+        return None
+    return bool(df.iloc[0]["f2_bloque"])
+
+
 def build_f2_daily_states(date_from, date_to, df_emg, config):
     """
     Détermine, pour CHAQUE date entre date_from et date_to, si le statut est
@@ -574,6 +592,8 @@ def build_f2_daily_states(date_from, date_to, df_emg, config):
       - statut 'stop'        et encours(j-1) <= seuil_reprise     -> passe 'remplissage'
       - sinon le statut de la veille est conservé
     Sans donnée d'encours pour j-1, le statut courant est conservé (pas de bascule à l'aveugle).
+    L'état de départ est celui du process de la veille de date_from (get_f2_bloque_veille) ;
+    à défaut, celui de Solidis_declaration_config.f2_bloque.
 
     Retourne (states, f2_bloque_fin_periode) où states est un dict {date: bool bloqué}.
     """
@@ -581,7 +601,8 @@ def build_f2_daily_states(date_from, date_to, df_emg, config):
     #soustraire ici la somme de tous les prêts avec appel de garantié remboursé
     
     seuil_reprise = plafond * config["seuil_reprise_pct"]
-    bloque = config["f2_bloque"]
+    bloque_veille = get_f2_bloque_veille(date_from)
+    bloque = config["f2_bloque"] if bloque_veille is None else bloque_veille
 
     encours_by_day = (
         df_emg.assign(_day=pd.to_datetime(df_emg["reportDate"]).dt.date)
