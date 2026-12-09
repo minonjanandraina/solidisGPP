@@ -663,12 +663,17 @@ def upload_declaration_files(date_from, date_to):
     engine = getEngine()
 
     sql_emg = """
-    SELECT mr.[IDCREDIT], mr.[loLoanID], mr.[CIN], mr.[Encours], mr.[DaysInArrears], mr.[reportDate], ISNULL(p.statut, '-') as StatutAppel
-    FROM [solidis].[dbo].[Solidis_loan_update_monthly_reports] mr 
-	left join  [solidis].[dbo].[garantie_clientsituation] cs on cs.lo_loan_id = mr.loLoanID
-	left JOIN [solidis].[dbo].[garantie_processeappeldegarantie] p ON p.id = cs.process_id and  p.statut = 'rembourse' 
-
-    WHERE  [reportDate] BETWEEN  '{}' AND '{}'
+    -- Une ligne par prêt et par date : un prêt peut avoir plusieurs ClientSituation
+    -- (un par appel de garantie), une jointure directe dupliquait les lignes EMG.
+    SELECT mr.[IDCREDIT], mr.[loLoanID], mr.[CIN], mr.[Encours], mr.[DaysInArrears], mr.[reportDate],
+        CASE WHEN EXISTS (
+            SELECT 1
+            FROM [solidis].[dbo].[garantie_clientsituation] cs
+            JOIN [solidis].[dbo].[garantie_processeappeldegarantie] p ON p.id = cs.process_id
+            WHERE cs.lo_loan_id = mr.loLoanID AND p.statut = 'rembourse'
+        ) THEN 'rembourse' ELSE '-' END AS StatutAppel
+    FROM [solidis].[dbo].[Solidis_loan_update_monthly_reports] mr
+    WHERE  mr.[reportDate] BETWEEN  '{}' AND '{}'
     ORDER BY [reportDate], [loLoanID]
     """.format(date_from, date_to)
     df_emg = pd.read_sql(sql_emg, engine)
