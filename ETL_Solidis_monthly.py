@@ -416,12 +416,12 @@ def delete_Solidis_loan_update_monthly_reports(date_from, date_to):
     engine = getEngine()
     try:
         with engine.connect() as connection:
-            delete_query = """DELETE FROM [solidis].[dbo].[Solidis_loan_update_monthly_reports]  WHERE reportDate BETWEEN '{}' AND '{}'""".format(
-                date_from, date_to
+            delete_query = """DELETE FROM [solidis].[dbo].[Solidis_loan_update_monthly_reports]  WHERE reportDate >='{}'""".format(
+                date_from
             )
             connection.execute(text(delete_query))
             print(
-                f"✅ Deleted records from Solidis_loan_update_monthly_reports where reportDate between {date_from} and {date_to}"
+                f"✅ Deleted records from Solidis_loan_update_monthly_reports where reportDate >= {date_from}"
             )
             connection.commit()
             return True
@@ -429,6 +429,22 @@ def delete_Solidis_loan_update_monthly_reports(date_from, date_to):
         print(f"❌ Error deleting records: {e}")
         return False
 
+def delete_declaration_process(date_from,date_to):
+    engine = getEngine()
+    try:
+        with engine.connect() as connection:
+            delete_query = """delete  FROM [solidis].[dbo].[Solidis_declaration_process] where [date]>='{}'""".format(
+                date_from
+            )
+            connection.execute(text(delete_query))
+            print(
+                f"✅ Deleted records from Solidis_declaration_process where date >= {date_from}"
+            )
+            connection.commit()
+            return True
+    except Exception as e:
+        print(f"❌ Error deleting records: {e}")
+        return False
 
 def delete_Solidis_f2_declared_v2(date_from, date_to):
     """Supprime les F2 déjà déclarés sur la période avant réinsertion (évite les doublons en cas de re-run)."""
@@ -762,13 +778,18 @@ def main(date_from, date_to):
     existing_update_deleted = delete_Solidis_loan_update_monthly_reports(
         date_from, date_to
     )
+    #before sending data to sql, we delete declaration process
+    existing_process_for_declaration = delete_declaration_process(date_from,date_to)
     # Pas de mail par déclaration : le "case" est renvoyé dans summary et agrégé
     # dans un mail de synthèse unique par notify_summary() en fin de traitement.
     if not existing_update_deleted:
-        print("❌ Skipping upload to SQL due to delete failure")
+        print("❌ Skipping upload EMG to SQL due to delete failure")
         summary["case"] = "delete_failure"
         return summary
-
+    if not existing_process_for_declaration:
+            print("❌ Skipping upload declaration  to SQL due to delete failure")
+            summary["case"] = "delete_failure"
+            return summary
     if len(df_emg) == 0:
         print("⚠️ No data to upload for the given date range.")
         summary["case"] = "no_data"
