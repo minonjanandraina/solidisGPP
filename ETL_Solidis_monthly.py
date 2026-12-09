@@ -452,7 +452,7 @@ def delete_Solidis_f2_declared_v2(date_from):
     try:
         with engine.connect() as connection:
             delete_query = """DELETE FROM [solidis].[dbo].[Solidis_f2_declared_v2]  WHERE DATE_DECLARATION BETWEEN >='{}' """.format(
-                date_from, date_to
+                date_from
             )
             connection.execute(text(delete_query))
             print(
@@ -811,7 +811,7 @@ if __name__ == "__main__":
         if not (
             delete_Solidis_loan_update_monthly_reports(start_str_date)
             and delete_declaration_process(start_str_date)
-            and delete_Solidis_f2_declared_v2(start_str_date, end_str_date)
+            and delete_Solidis_f2_declared_v2(start_str_date)
         ):
             print("❌ Échec de la suppression des données existantes — période ignorée.")
             continue
