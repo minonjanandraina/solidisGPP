@@ -412,7 +412,7 @@ def generate_initial(df_init, dt):
     return df_init_ok
 
 
-def delete_Solidis_loan_update_monthly_reports(date_from, date_to):
+def delete_Solidis_loan_update_monthly_reports(date_from):
     engine = getEngine()
     try:
         with engine.connect() as connection:
@@ -429,7 +429,7 @@ def delete_Solidis_loan_update_monthly_reports(date_from, date_to):
         print(f"❌ Error deleting records: {e}")
         return False
 
-def delete_declaration_process(date_from,date_to):
+def delete_declaration_process(date_from):
     engine = getEngine()
     try:
         with engine.connect() as connection:
@@ -446,17 +446,17 @@ def delete_declaration_process(date_from,date_to):
         print(f"❌ Error deleting records: {e}")
         return False
 
-def delete_Solidis_f2_declared_v2(date_from, date_to):
+def delete_Solidis_f2_declared_v2(date_from):
     """Supprime les F2 déjà déclarés sur la période avant réinsertion (évite les doublons en cas de re-run)."""
     engine = getEngine()
     try:
         with engine.connect() as connection:
-            delete_query = """DELETE FROM [solidis].[dbo].[Solidis_f2_declared_v2]  WHERE DATE_DECLARATION BETWEEN '{}' AND '{}'""".format(
+            delete_query = """DELETE FROM [solidis].[dbo].[Solidis_f2_declared_v2]  WHERE DATE_DECLARATION BETWEEN >='{}' """.format(
                 date_from, date_to
             )
             connection.execute(text(delete_query))
             print(
-                f"✅ Deleted records from Solidis_f2_declared_v2 where DATE_DECLARATION between {date_from} and {date_to}"
+                f"✅ Deleted records from Solidis_f2_declared_v2 where DATE_DECLARATION >= {date_from}"
             )
             connection.commit()
             return True
@@ -749,21 +749,17 @@ def main(date_from, date_to):
                 )
                 f2_case = "f2_bloque"
             else:
-                # avant d'insérer, supprimer les F2 déjà déclarés sur la période pour éviter les doublons
-                existing_f2_deleted = delete_Solidis_f2_declared_v2(date_from, date_to)
-                if not existing_f2_deleted:
-                    print("❌ Skipping F2 upload to SQL due to delete failure")
-                    f2_case = "delete_failure"
-                else:
-                    df_f2_actif.to_excel(fn_f2, index=False, engine="openpyxl")
-                    save_f2_declared(df_f2_actif, date_to, engine)
-                    summary["f2_lignes"] = int(len(df_f2_actif))
-                    f2_case = "success"
-                    if jours_bloques:
-                        print(
-                            f"ℹ️ {jours_bloques} jour(s) bloqué(s) sur la période : "
-                            f"{len(df_f2_exclu)} entrée(s) F2 non déclarée(s) ce run."
-                        )
+                # Les F2 déjà déclarés sur la période sont supprimés en amont par l'appelant
+                # (declaration.services.lancer_declaration) pour éviter les doublons.
+                df_f2_actif.to_excel(fn_f2, index=False, engine="openpyxl")
+                save_f2_declared(df_f2_actif, date_to, engine)
+                summary["f2_lignes"] = int(len(df_f2_actif))
+                f2_case = "success"
+                if jours_bloques:
+                    print(
+                        f"ℹ️ {jours_bloques} jour(s) bloqué(s) sur la période : "
+                        f"{len(df_f2_exclu)} entrée(s) F2 non déclarée(s) ce run."
+                    )
 
     # --- 2) EMG : toujours calculé et envoyé, même si F2 est suspendu (comme avant) --------
     # Calculé maintenant APRÈS la déclaration F2 ci-dessus, pour que les prêts tout juste
@@ -774,22 +770,10 @@ def main(date_from, date_to):
     ]
     fn_emg = generate_filename("PAMF_DIG EMG - monthly", date_to, "")
 
-    # before sending data to sql please delete between date_from and date_to to avoid duplicates in case of re-run
-    existing_update_deleted = delete_Solidis_loan_update_monthly_reports(
-        date_from, date_to
-    )
-    #before sending data to sql, we delete declaration process
-    existing_process_for_declaration = delete_declaration_process(date_from,date_to)
+    # Les EMG / process existants sont supprimés en amont par l'appelant
+    # (declaration.services.lancer_declaration) pour éviter les doublons en cas de re-run.
     # Pas de mail par déclaration : le "case" est renvoyé dans summary et agrégé
     # dans un mail de synthèse unique par notify_summary() en fin de traitement.
-    if not existing_update_deleted:
-        print("❌ Skipping upload EMG to SQL due to delete failure")
-        summary["case"] = "delete_failure"
-        return summary
-    if not existing_process_for_declaration:
-            print("❌ Skipping upload declaration  to SQL due to delete failure")
-            summary["case"] = "delete_failure"
-            return summary
     if len(df_emg) == 0:
         print("⚠️ No data to upload for the given date range.")
         summary["case"] = "no_data"
@@ -822,6 +806,15 @@ if __name__ == "__main__":
         print("====================================================================================================")
         print(f"Processing data from {start_str_date} to {end_str_date}...")
         print("====================================================================================================")
+
+        # Exécution autonome (hors Django) : mêmes suppressions que lancer_declaration().
+        if not (
+            delete_Solidis_loan_update_monthly_reports(start_str_date)
+            and delete_declaration_process(start_str_date)
+            and delete_Solidis_f2_declared_v2(start_str_date, end_str_date)
+        ):
+            print("❌ Échec de la suppression des données existantes — période ignorée.")
+            continue
 
         # Un mail par déclaration -> un seul mail de synthèse en fin de traitement.
         results = []

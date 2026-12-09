@@ -57,8 +57,7 @@ def _daterange(date_from: str, date_to: str):
 
 
 def _run_one_day(d: datetime.date) -> tuple:
-    # supprime l'historique existant pour cette date avant de relancer (évite les doublons en cas de re-run)
-    DeclarationProcess.objects.filter(date=d).delete()
+    # l'historique existant est supprimé en amont, une seule fois pour toute la période, par lancer_declaration()
     process = DeclarationProcess.objects.create(date=d, statut=DeclarationProcess.Statut.EN_COURS)
     d_str = d.isoformat()
 
@@ -97,7 +96,22 @@ def lancer_declaration(date_from: str, date_to: str, retry: bool = False) -> lis
     Un seul mail de synthèse (tableau récapitulatif par date) est envoyé à la fin, au lieu
     d'un mail par date traitée, et un seul fichier EMG + un seul fichier F2 (couvrant toute
     la période) sont envoyés au SFTP SOLIDIS, au lieu d'un fichier par date traitée.
+
+    Avant tout traitement, les données existantes de la période sont supprimées une seule
+    fois (évite les doublons en cas de re-run) : EMG (reportDate >= date_from), process de
+    déclaration (date >= date_from) et F2 déclarés (DATE_DECLARATION entre date_from et date_to).
     """
+    deletes = {
+        "Solidis_loan_update_monthly_reports": lambda: etl.delete_Solidis_loan_update_monthly_reports(date_from),
+        "Solidis_declaration_process": lambda: etl.delete_declaration_process(date_from),
+        "Solidis_f2_declared_v2": lambda: etl.delete_Solidis_f2_declared_v2(date_from),
+    }
+    for table, delete_fn in deletes.items():
+        if not delete_fn():
+            raise RuntimeError(
+                f"Échec de la suppression des données existantes ({table}) — déclaration annulée."
+            )
+
     processes = []
     results = []
     for d in _daterange(date_from, date_to):
