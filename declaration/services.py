@@ -87,7 +87,9 @@ def _run_one_day(d: datetime.date) -> tuple:
     return process, summary
 
 
-def lancer_declaration(date_from: str, date_to: str, retry: bool = False) -> list:
+def lancer_declaration(
+    date_from: str, date_to: str, retry: bool = False, upload_sftp: bool = False
+) -> list:
     """
     Déclenche ETL_Solidis_monthly.main() jour par jour sur [date_from, date_to].
     Un DeclarationProcess = une date = une extraction + déclaration EMG + F2 (soumise au
@@ -100,6 +102,9 @@ def lancer_declaration(date_from: str, date_to: str, retry: bool = False) -> lis
     Avant tout traitement, les données existantes de la période sont supprimées une seule
     fois (évite les doublons en cas de re-run) : EMG (reportDate >= date_from), process de
     déclaration (date >= date_from) et F2 déclarés (DATE_DECLARATION entre date_from et date_to).
+
+    upload_sftp : si False (case "Upload to SFTP" non cochée), les données sont calculées et
+    enregistrées en base mais les fichiers EMG / F2 ne sont pas envoyés au SFTP SOLIDIS.
     """
     deletes = {
         "Solidis_loan_update_monthly_reports": lambda: etl.delete_Solidis_loan_update_monthly_reports(date_from),
@@ -120,7 +125,8 @@ def lancer_declaration(date_from: str, date_to: str, retry: bool = False) -> lis
         results.append((d.isoformat(), summary))
 
     etl.notify_summary(date_from, date_to, results, retry=retry)
-    etl.upload_declaration_files(date_from, date_to)
+    if upload_sftp:
+        etl.upload_declaration_files(date_from, date_to)
     return processes
 
 

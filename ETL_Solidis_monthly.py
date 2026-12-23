@@ -689,7 +689,6 @@ def upload_declaration_files(date_from, date_to):
 
     fn_emg = generate_filename("PAMF_DIG EMG - monthly", date_to, "")
     fn_f2 = generate_filename("PAMF_DIG F2 - monthly", date_to, "")
-    df_emg.to_excel(fn_emg, index=False, engine="openpyxl")
     if not df_emg.empty:
         df_emg.to_excel(fn_emg, index=False, engine="openpyxl")
         upload_df_to_sftp(

@@ -28,6 +28,7 @@ def dashboard(request):
 @require_POST
 def lancer_declaration_view(request):
     mois = request.POST.get('mois')  # format "YYYY-MM"
+    upload_sftp = request.POST.get('upload_sftp') == '1'  # case "Upload to SFTP" cochée
 
     error         = None
     processes     = []
@@ -37,7 +38,9 @@ def lancer_declaration_view(request):
         date_from = datetime.date(annee, mois_num, 1)
         date_to   = datetime.date(annee, mois_num, calendar.monthrange(annee, mois_num)[1])
         periode_label = date_format(date_from, "F Y")
-        processes = lancer_declaration(date_from.isoformat(), date_to.isoformat())
+        processes = lancer_declaration(
+            date_from.isoformat(), date_to.isoformat(), upload_sftp=upload_sftp
+        )
     except (TypeError, ValueError):
         error = "Mois invalide."
     except Exception as e:
